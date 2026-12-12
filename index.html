@@ -39,6 +39,8 @@
       background: radial-gradient(circle at 30% 20%, #25293a, #0e1017);
       border: 1px solid rgba(250, 204, 21, 0.35);
     }
+    img[hidden] { display: none !important; }
+    .portrait-unavailable:not([hidden]) { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 0.25rem; background: #161822; color: #d1d5db; font-size: 0.65rem; text-align: center; }
     .hero-portrait-img {
       width: 100%;
       height: 100%;
@@ -70,7 +72,7 @@
 
         <div class="hidden md:flex items-center gap-2 text-xs text-gray-400">
           <span class="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium">
-            133 Hero • 100% Portrait Aktif
+            133 Hero • Galeri Portrait
           </span>
           <span class="px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20 font-medium">
             Update: 12 Des 2026
@@ -99,7 +101,7 @@
         <span class="text-gray-600">|</span>
         <span><strong class="text-white">Pembaruan Data:</strong> 12 Desember 2026</span>
         <span class="text-gray-600">|</span>
-        <span class="text-emerald-400 font-medium">133/133 Hero Memiliki Portrait &amp; Fitur Zoom</span>
+        <span class="text-emerald-400 font-medium">Foto hero dari GitHub &amp; fitur zoom</span>
       </div>
       <button type="button" id="btn-sync-info" class="tap-target px-2.5 py-1 rounded bg-white/5 hover:bg-white/10 text-amber-300 border border-amber-400/20 font-medium">
         Log Sinkronisasi &amp; Metodologi
@@ -122,7 +124,8 @@
       </div>
       <div class="mt-4 flex flex-col items-center">
         <div class="w-60 h-60 sm:w-72 sm:h-72 rounded-2xl overflow-hidden border-2 border-amber-400/40 bg-obsidian shadow-xl">
-          <img id="lightbox-hero-img" src="" alt="" class="w-full h-full object-cover object-top" />
+          <img id="lightbox-hero-img" alt="" class="w-full h-full object-cover object-top" />
+          <span id="lightbox-image-unavailable" class="portrait-unavailable" hidden>Foto tidak tersedia</span>
         </div>
         <div class="mt-4 flex flex-wrap items-center justify-center gap-2 w-full">
           <button type="button" id="lightbox-open-detail" class="tap-target px-4 py-2 rounded-xl bg-crimson-600 hover:bg-crimson-500 text-white text-xs font-bold">
@@ -145,7 +148,8 @@
       </div>
       <div class="mt-3 space-y-2.5 text-xs sm:text-sm text-gray-300 leading-relaxed">
         <p><strong class="text-white">1. Versi Game &amp; Roster:</strong> Patch 2.2.23 (Season 42) — mencakup <strong>133 Hero Original Server</strong> hingga Hirara (#133), Marcel (#132), Sora (#131), dan Obsidia (#130).</p>
-        <p><strong class="text-white">2. Registry Foto Hero:</strong> Setiap hero terhubung dengan entri di <code>HERO_IMAGE_URLS</code>. Bila belum diisi URL eksternal terverifikasi, sistem merender artwork portrait unik per hero dengan fallback otomatis dan modal zoom.</p>
+        <p><strong class="text-white">2. Foto Hero:</strong> Nama file diambil dari <code>hero.json</code> pada repository Ceplin03 dan dicocokkan berdasarkan ID dan nama. Jika foto gagal dimuat, pesan pengganti akan ditampilkan.</p>
+        <div id="image-validation-report" aria-live="polite" class="rounded-xl bg-obsidian p-3 text-gray-200">Memeriksa foto hero…</div>
         <p><strong class="text-white">3. Kebijakan Anti-Fabrikasi Statistik:</strong> ZannMLBB tidak mengarang angka <em>win rate</em>, <em>pick rate</em>, atau <em>ban rate</em> yang tidak tersedia secara resmi.</p>
       </div>
     </div>
@@ -182,20 +186,14 @@
     </div>
   </footer>
 
+  <script src="./hero-images.js"></script>
   <script>
   (function () {
     "use strict";
 
-    // =========================================================================
-    // 0. REGISTRY FOTO PORTRAIT HERO (MUDAH DIPERBARUI PER HERO / RILIS BARU)
-    // Isi URL gambar resmi/terverifikasi per slug hero di sini bila diperlukan;
-    // jika kosong, sistem merender artwork portrait unik berbasis identitas hero.
-    // =========================================================================
-    const HERO_IMAGE_URLS = {
-      // Contoh format pembaruan:
-      // "layla": "https://.../layla-portrait.webp",
-      // "hirara": "https://.../hirara-portrait.webp"
-    };
+    const HERO_IMAGE_BASE = "https://raw.githubusercontent.com/Ceplin03/database-mlbb.Mobile-Legends-Bang-Bang/master/images-hero/";
+    const sourceHeroes = Array.isArray(window.HERO_IMAGE_DATA) ? window.HERO_IMAGE_DATA : [];
+    const sourceHeroesByName = new Map(sourceHeroes.map(hero => [hero.name_hero.toLowerCase(), hero]));
 
     // =========================================================================
     // 1. DATABASE 133 HERO MLBB (PATCH 2.2.23 — SEASON 42)
@@ -346,52 +344,6 @@
       return fallback || [];
     }
 
-    // Menghasilkan artwork portrait SVG unik berbasis identitas hero (tanpa skin & tanpa placeholder kosong)
-    function generateHeroPortraitDataUrl(hero) {
-      const paletteByRole = {
-        Fighter: ["#f97316", "#7c2d12", "#fed7aa"],
-        Tank: ["#38bdf8", "#0c4a6e", "#bae6fd"],
-        Assassin: ["#f43f5e", "#4c0519", "#fecdd3"],
-        Mage: ["#c084fc", "#3b0764", "#e9d5ff"],
-        Marksman: ["#facc15", "#422006", "#fef08a"],
-        Support: ["#34d399", "#064e3b", "#a7f3d0"]
-      };
-      const [accent, darkBg, softAccent] = paletteByRole[hero.primaryRole] || ["#facc15", "#1e1b4b", "#fde047"];
-      const hash = hero.name.split("").reduce((acc, ch, idx) => (acc * 31 + ch.charCodeAt(0) * (idx + 1)) % 100000, 7);
-      const angle = (hash % 12) * 30;
-      const ringR = 44 + (hash % 14);
-      const crestPoints = hash % 2 === 0
-        ? "80,24 106,54 80,82 54,54"
-        : "80,22 108,46 98,80 62,80 52,46";
-      const initials = hero.name.split(/[\s.-]+/).map(p => p[0] || "").join("").slice(0, 2).toUpperCase();
-      const safeName = hero.name.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      const safeRole = hero.primaryRole.replace(/&/g, "&amp;");
-
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160">` +
-        `<defs>` +
-          `<linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%" gradientTransform="rotate(${angle})">` +
-            `<stop offset="0%" stop-color="${darkBg}"/>` +
-            `<stop offset="60%" stop-color="#11131d"/>` +
-            `<stop offset="100%" stop-color="#07080c"/>` +
-          `</linearGradient>` +
-          `<radialGradient id="glow" cx="50%" cy="38%" r="55%">` +
-            `<stop offset="0%" stop-color="${accent}" stop-opacity="0.45"/>` +
-            `<stop offset="100%" stop-color="${accent}" stop-opacity="0"/>` +
-          `</radialGradient>` +
-        `</defs>` +
-        `<rect width="160" height="160" fill="url(#bg)"/>` +
-        `<circle cx="80" cy="64" r="68" fill="url(#glow)"/>` +
-        `<circle cx="80" cy="56" r="${ringR}" fill="none" stroke="${accent}" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="6 4"/>` +
-        `<polygon points="${crestPoints}" fill="${accent}" fill-opacity="0.22" stroke="${softAccent}" stroke-width="2"/>` +
-        `<path d="M26 156 C30 116, 52 98, 80 98 C108 98, 130 116, 134 156 Z" fill="${accent}" fill-opacity="0.24" stroke="${accent}" stroke-opacity="0.65" stroke-width="2"/>` +
-        `<text x="80" y="62" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="24" font-weight="900" letter-spacing="1">${initials}</text>` +
-        `<rect x="14" y="114" width="132" height="34" rx="8" fill="#08080b" fill-opacity="0.78" stroke="${accent}" stroke-opacity="0.45"/>` +
-        `<text x="80" y="129" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="11" font-weight="800">${safeName}</text>` +
-        `<text x="80" y="142" text-anchor="middle" fill="${softAccent}" font-family="system-ui,sans-serif" font-size="9" font-weight="700">${safeRole} • Tier ${hero.tier}</text>` +
-      `</svg>`;
-      return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
-    }
-
     const HEROES = RAW_HEROES.map((h, i) => {
       const name = h[0] || `Hero ${i + 1}`;
       const slug = slugify(name);
@@ -438,35 +390,87 @@
         emblem
       };
 
-      const fallbackPortrait = generateHeroPortraitDataUrl(heroObj);
-      const customUrl = typeof HERO_IMAGE_URLS[slug] === "string" && HERO_IMAGE_URLS[slug].trim()
-        ? HERO_IMAGE_URLS[slug].trim()
-        : null;
-
-      heroObj.fallbackPortrait = fallbackPortrait;
-      heroObj.portraitUrl = customUrl || fallbackPortrait;
+      const sourceHero = sourceHeroesByName.get(name.toLowerCase());
+      const filename = sourceHero && sourceHero.id_hero === heroObj.id ? sourceHero["images-hero"] : null;
+      heroObj.portraitUrl = typeof filename === "string" && filename ? HERO_IMAGE_BASE + encodeURIComponent(filename) : "";
       return heroObj;
     });
 
     const HERO_MAP = Object.fromEntries(HEROES.map(h => [h.slug, h]));
     const HERO_BY_NAME = Object.fromEntries(HEROES.map(h => [h.name.toLowerCase(), h]));
 
-    // Komponen render foto hero terpusat (lazy loading + fallback + klik untuk zoom)
+    async function validateHeroImages() {
+      const report = document.getElementById("image-validation-report");
+      const failed = [];
+      let checked = 0;
+      let loaded = 0;
+      let nextIndex = 0;
+
+      function updateReport() {
+        report.replaceChildren();
+        const summary = document.createElement("p");
+        summary.textContent = `Total hero ditemukan: ${HEROES.length} • Gambar berhasil dimuat: ${loaded} • Gambar gagal: ${failed.length} • Diperiksa: ${checked}/${HEROES.length}`;
+        report.append(summary);
+        if (failed.length) {
+          const list = document.createElement("ul");
+          list.className = "mt-2 space-y-1 break-all";
+          failed.forEach(hero => {
+            const item = document.createElement("li");
+            item.textContent = `${hero.name}: ${hero.portraitUrl || "URL tidak tersedia di katalog"}`;
+            list.append(item);
+          });
+          report.append(list);
+        } else if (checked === HEROES.length) {
+          const message = document.createElement("p");
+          message.textContent = "Tidak ada gambar yang gagal.";
+          report.append(message);
+        }
+      }
+
+      function check(url) {
+        return new Promise(resolve => {
+          if (!url) return resolve(false);
+          const img = new Image();
+          let timer;
+          const finish = success => {
+            clearTimeout(timer);
+            img.onload = img.onerror = null;
+            resolve(success);
+          };
+          timer = setTimeout(() => finish(false), 20000);
+          img.onload = () => finish(img.naturalWidth > 0);
+          img.onerror = () => finish(false);
+          img.src = url;
+        });
+      }
+
+      async function worker() {
+        while (nextIndex < HEROES.length) {
+          const hero = HEROES[nextIndex++];
+          const success = await check(hero.portraitUrl) || await check(hero.portraitUrl);
+          if (success) loaded++; else failed.push(hero);
+          checked++;
+          updateReport();
+        }
+      }
+
+      updateReport();
+      await Promise.all(Array.from({ length: 8 }, () => worker()));
+    }
+    validateHeroImages();
+
+    function renderPortraitImage(hero, className) {
+      const fallback = `<span class="portrait-unavailable" role="img" aria-label="Foto ${hero.name} tidak tersedia" ${hero.portraitUrl ? "hidden" : ""}>Foto tidak tersedia</span>`;
+      return hero.portraitUrl
+        ? `<img src="${hero.portraitUrl}" alt="Portrait ${hero.name}" loading="lazy" decoding="async" onerror="this.hidden=true;this.nextElementSibling.hidden=false" class="${className}" />${fallback}`
+        : fallback;
+    }
+
     function renderHeroPortrait(hero, sizeClass = "w-12 h-12", roundedClass = "rounded-xl") {
       if (!hero) return "";
-      const fallback = hero.fallbackPortrait || generateHeroPortraitDataUrl(hero);
-      const src = hero.portraitUrl || fallback;
       return `
         <button type="button" data-zoom-hero="${hero.slug}" title="Perbesar foto ${hero.name}" aria-label="Perbesar foto ${hero.name}" class="tap-target hero-portrait-frame ${sizeClass} ${roundedClass} shrink-0 relative group focus:outline-none focus:ring-2 focus:ring-amber-400">
-          <img
-            src="${src}"
-            data-fallback="${fallback}"
-            alt="Portrait ${hero.name} (${hero.primaryRole})"
-            loading="lazy"
-            decoding="async"
-            onerror="if(this.dataset.fallback && this.src!==this.dataset.fallback){this.src=this.dataset.fallback;}"
-            class="hero-portrait-img transition-transform duration-200 group-hover:scale-105"
-          />
+          ${renderPortraitImage(hero, "hero-portrait-img transition-transform duration-200 group-hover:scale-105")}
         </button>
       `;
     }
@@ -481,14 +485,12 @@
       const detailBtn = document.getElementById("lightbox-open-detail");
       const guideBtn = document.getElementById("lightbox-open-guide");
 
-      const fallback = hero.fallbackPortrait || generateHeroPortraitDataUrl(hero);
-      img.setAttribute("data-fallback", fallback);
-      img.onerror = function () {
-        if (this.dataset.fallback && this.src !== this.dataset.fallback) {
-          this.src = this.dataset.fallback;
-        }
-      };
-      img.src = hero.portraitUrl || fallback;
+      const unavailable = document.getElementById("lightbox-image-unavailable");
+      img.hidden = !hero.portraitUrl;
+      unavailable.hidden = Boolean(hero.portraitUrl);
+      img.onerror = function () { this.hidden = true; unavailable.hidden = false; };
+      if (hero.portraitUrl) img.src = hero.portraitUrl;
+      else img.removeAttribute("src");
       img.alt = `Portrait ${hero.name} diperbesar`;
       nameEl.textContent = `#${hero.id} ${hero.name}`;
       metaEl.textContent = `${hero.roles.join(" / ")} • ${hero.lanes.join(", ")} • Tier ${hero.tier}`;
@@ -1642,7 +1644,7 @@
               <div id="draft-modal-grid" class="mt-3 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 pr-1">
                 ${HEROES.map(h => `
                   <button type="button" data-assign-draft="${h.slug}" data-hero-name="${h.name.toLowerCase()}" class="draft-hero-option tap-target bg-obsidian hover:bg-crimson-600/25 border border-white/10 rounded-xl p-2 flex items-center gap-2 text-left">
-                    <img src="${h.portraitUrl}" alt="${h.name}" loading="lazy" decoding="async" class="w-9 h-9 rounded-lg object-cover object-top shrink-0" />
+                    <span class="w-9 h-9 rounded-lg overflow-hidden shrink-0">${renderPortraitImage(h, "w-full h-full object-cover object-top")}</span>
                     <div class="min-w-0">
                       <div class="font-bold text-xs text-white truncate">${h.name}</div>
                       <div class="text-[10px] text-gray-400 truncate">${h.lanes.join(", ")}</div>
@@ -1780,7 +1782,7 @@
             <div>
               <h1 class="text-2xl sm:text-3xl font-black text-white">Galeri &amp; Database <span class="gold-gradient">133 Hero MLBB</span></h1>
               <p class="text-xs sm:text-sm text-gray-300 mt-1">
-                100% hero memiliki foto portrait (133/133). Klik foto untuk memperbesar atau klik <strong>Lihat Detail</strong> untuk membuka halaman detail hero.
+                Foto hero bersumber dari GitHub. Klik tombol Zoom untuk memperbesar atau klik <strong>Lihat Detail</strong> untuk membuka halaman detail hero.
               </p>
             </div>
             <span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
@@ -1820,16 +1822,7 @@
               <article class="card-glow bg-slatecard border border-white/10 rounded-2xl p-3.5 flex flex-col justify-between transition">
                 <div>
                   <div class="relative aspect-square w-full rounded-xl overflow-hidden bg-obsidian border border-white/10 mb-3">
-                    <img
-                      src="${h.portraitUrl}"
-                      data-fallback="${h.fallbackPortrait}"
-                      alt="Foto Portrait ${h.name}"
-                      loading="lazy"
-                      decoding="async"
-                      onerror="if(this.dataset.fallback && this.src!==this.dataset.fallback){this.src=this.dataset.fallback;}"
-                      data-zoom-hero="${h.slug}"
-                      class="tap-target w-full h-full object-cover object-top hover:scale-105 transition duration-200"
-                    />
+                    <button type="button" data-zoom-hero="${h.slug}" aria-label="Perbesar foto ${h.name}" class="tap-target w-full h-full hover:scale-105 transition duration-200">${renderPortraitImage(h, "w-full h-full object-cover object-top")}</button>
                     <span class="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/75 text-[10px] font-bold text-gray-200 border border-white/10">#${h.id}</span>
                     <span class="absolute top-2 right-2 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-crimson-600 text-white shadow">Tier ${h.tier}</span>
                     <button type="button" data-zoom-hero="${h.slug}" aria-label="Perbesar foto ${h.name}" class="tap-target absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-black/80 hover:bg-amber-500 hover:text-black text-[10px] font-bold text-amber-300 border border-amber-400/30 transition">
