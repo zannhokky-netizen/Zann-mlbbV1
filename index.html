@@ -39,6 +39,11 @@
       background: radial-gradient(circle at 30% 20%, #25293a, #0e1017);
       border: 1px solid rgba(250, 204, 21, 0.35);
     }
+    .asset-frame { display: inline-flex; position: relative; flex-shrink: 0; overflow: hidden; border-radius: 0.65rem; background: #101117; align-items: center; justify-content: center; }
+    .asset-frame img { width: 100%; height: 100%; object-fit: contain; }
+    .hero-gallery-image img { max-width: 85px; max-height: 85px; }
+    .asset-frame img[hidden], .asset-unavailable[hidden] { display: none; }
+    .asset-unavailable { display: flex; align-items: center; justify-content: center; color: #d1d5db; background: #101117; text-align: center; font-size: 9px; line-height: 1.2; overflow-wrap: anywhere; }
     .hero-portrait-img {
       width: 100%;
       height: 100%;
@@ -70,7 +75,7 @@
 
         <div class="hidden md:flex items-center gap-2 text-xs text-gray-400">
           <span class="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium">
-            133 Hero • 100% Portrait Aktif
+            133 Hero • Gambar lokal
           </span>
           <span class="px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20 font-medium">
             Update: 12 Des 2026
@@ -99,13 +104,15 @@
         <span class="text-gray-600">|</span>
         <span><strong class="text-white">Pembaruan Data:</strong> 12 Desember 2026</span>
         <span class="text-gray-600">|</span>
-        <span class="text-emerald-400 font-medium">133/133 Hero Memiliki Portrait &amp; Fitur Zoom</span>
+        <span class="text-emerald-400 font-medium">133 foto dari repository sumber • Patch belum diverifikasi</span>
       </div>
       <button type="button" id="btn-sync-info" class="tap-target px-2.5 py-1 rounded bg-white/5 hover:bg-white/10 text-amber-300 border border-amber-400/20 font-medium">
         Log Sinkronisasi &amp; Metodologi
       </button>
     </div>
   </div>
+
+  <div class="bg-carbon border-b border-amber-400/20 px-4 py-2 text-xs text-amber-200" role="status">Data angka, patch, emblem, talent, spell, dan rekomendasi lama: DATA BELUM TERVERIFIKASI. Gambar lokal dicocokkan dengan repository sumber; kesesuaian patch belum diverifikasi.</div>
 
   <!-- MAIN CONTENT CONTAINER -->
   <main id="app" class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5"></main>
@@ -145,7 +152,7 @@
       </div>
       <div class="mt-3 space-y-2.5 text-xs sm:text-sm text-gray-300 leading-relaxed">
         <p><strong class="text-white">1. Versi Game &amp; Roster:</strong> Patch 2.2.23 (Season 42) — mencakup <strong>133 Hero Original Server</strong> hingga Hirara (#133), Marcel (#132), Sora (#131), dan Obsidia (#130).</p>
-        <p><strong class="text-white">2. Registry Foto Hero:</strong> Setiap hero terhubung dengan entri di <code>HERO_IMAGE_URLS</code>. Bila belum diisi URL eksternal terverifikasi, sistem merender artwork portrait unik per hero dengan fallback otomatis dan modal zoom.</p>
+        <p><strong class="text-white">2. Registry Gambar:</strong> Foto hero dan item dicocokkan berdasarkan nama dan file dalam repository sumber dan disimpan lokal. Kesesuaian gambar dengan patch Original Server belum diverifikasi.</p><p><strong class="text-white">4. Status data:</strong> Angka, talent, spell, dan rekomendasi lama belum diaudit terhadap patch resmi. Data cooldown tanpa sumber tidak digunakan dalam kalkulator.</p>
         <p><strong class="text-white">3. Kebijakan Anti-Fabrikasi Statistik:</strong> ZannMLBB tidak mengarang angka <em>win rate</em>, <em>pick rate</em>, atau <em>ban rate</em> yang tidak tersedia secara resmi.</p>
       </div>
     </div>
@@ -182,20 +189,20 @@
     </div>
   </footer>
 
+  <script src="/public/assets/registry.js"></script>
   <script>
   (function () {
     "use strict";
 
-    // =========================================================================
-    // 0. REGISTRY FOTO PORTRAIT HERO (MUDAH DIPERBARUI PER HERO / RILIS BARU)
-    // Isi URL gambar resmi/terverifikasi per slug hero di sini bila diperlukan;
-    // jika kosong, sistem merender artwork portrait unik berbasis identitas hero.
-    // =========================================================================
-    const HERO_IMAGE_URLS = {
-      // Contoh format pembaruan:
-      // "layla": "https://.../layla-portrait.webp",
-      // "hirara": "https://.../hirara-portrait.webp"
-    };
+    const ASSETS = window.ZANN_ASSETS || { heroes_images: [], items_images: [] };
+    const HERO_IMAGES = Object.fromEntries(ASSETS.heroes_images.map(image => [image.name.toLowerCase(), image]));
+    const ITEM_IMAGES = Object.fromEntries(ASSETS.items_images.map(image => [image.name.toLowerCase(), image]));
+
+    function renderAsset(image, name, sizeClass = "w-12 h-12") {
+      const unavailable = `<span class="asset-unavailable ${sizeClass}" role="img" aria-label="Gambar ${name} belum tersedia">BELUM TERSEDIA</span>`;
+      if (!image) return unavailable;
+      return `<span class="asset-frame ${sizeClass}"><img src="${image.url}" alt="${name}" loading="lazy" decoding="async" onerror="this.hidden=true;this.nextElementSibling.hidden=false" /><span class="asset-unavailable" hidden>BELUM TERSEDIA</span></span>`;
+    }
 
     // =========================================================================
     // 1. DATABASE 133 HERO MLBB (PATCH 2.2.23 — SEASON 42)
@@ -438,13 +445,10 @@
         emblem
       };
 
-      const fallbackPortrait = generateHeroPortraitDataUrl(heroObj);
-      const customUrl = typeof HERO_IMAGE_URLS[slug] === "string" && HERO_IMAGE_URLS[slug].trim()
-        ? HERO_IMAGE_URLS[slug].trim()
-        : null;
-
-      heroObj.fallbackPortrait = fallbackPortrait;
-      heroObj.portraitUrl = customUrl || fallbackPortrait;
+      const image = HERO_IMAGES[name.toLowerCase()];
+      heroObj.sourceHeroId = image ? image.id : null;
+      heroObj.image = image || null;
+      heroObj.portraitUrl = image ? image.url : "";
       return heroObj;
     });
 
@@ -454,19 +458,9 @@
     // Komponen render foto hero terpusat (lazy loading + fallback + klik untuk zoom)
     function renderHeroPortrait(hero, sizeClass = "w-12 h-12", roundedClass = "rounded-xl") {
       if (!hero) return "";
-      const fallback = hero.fallbackPortrait || generateHeroPortraitDataUrl(hero);
-      const src = hero.portraitUrl || fallback;
       return `
         <button type="button" data-zoom-hero="${hero.slug}" title="Perbesar foto ${hero.name}" aria-label="Perbesar foto ${hero.name}" class="tap-target hero-portrait-frame ${sizeClass} ${roundedClass} shrink-0 relative group focus:outline-none focus:ring-2 focus:ring-amber-400">
-          <img
-            src="${src}"
-            data-fallback="${fallback}"
-            alt="Portrait ${hero.name} (${hero.primaryRole})"
-            loading="lazy"
-            decoding="async"
-            onerror="if(this.dataset.fallback && this.src!==this.dataset.fallback){this.src=this.dataset.fallback;}"
-            class="hero-portrait-img transition-transform duration-200 group-hover:scale-105"
-          />
+          ${renderAsset(hero.image, `Portrait ${hero.name}`, "w-full h-full")}
         </button>
       `;
     }
@@ -481,14 +475,9 @@
       const detailBtn = document.getElementById("lightbox-open-detail");
       const guideBtn = document.getElementById("lightbox-open-guide");
 
-      const fallback = hero.fallbackPortrait || generateHeroPortraitDataUrl(hero);
-      img.setAttribute("data-fallback", fallback);
-      img.onerror = function () {
-        if (this.dataset.fallback && this.src !== this.dataset.fallback) {
-          this.src = this.dataset.fallback;
-        }
-      };
-      img.src = hero.portraitUrl || fallback;
+      img.hidden = !hero.portraitUrl;
+      img.onerror = function () { this.hidden = true; };
+      img.src = hero.portraitUrl || "";
       img.alt = `Portrait ${hero.name} diperbesar`;
       nameEl.textContent = `#${hero.id} ${hero.name}`;
       metaEl.textContent = `${hero.roles.join(" / ")} • ${hero.lanes.join(", ")} • Tier ${hero.tier}`;
@@ -955,7 +944,7 @@
       { name: "Vengeance", cd: 75, duration: "3s", effect: "Memantulkan 40% damage sebagai Magic Damage dan memberi 35% Damage Reduction.", bestFor: "Gatotkaca, Belerick, Terizla, Thamuz, Alice", pros: "Efektif melawan DPS dan burst.", cons: "Tidak berefek jika lawan berhenti menyerang." }
     ];
 
-    const VERIFIED_SKILL_CDS = {
+    const UNVERIFIED_LEGACY_SKILL_CDS = {
       "tigreal": { passive: "Tidak ada CD tetap (aktif tiap 4 stack)", s1: [7.5, 7.2, 6.9, 6.6, 6.3, 6.0], s2: [12.5, 12.0, 11.5, 11.0, 10.5, 10.0], ult: [48, 44, 40], note: "Skill 2 dapat diaktifkan dua kali dalam jangka waktu singkat." },
       "fanny": { passive: "Berbasis Energy (tanpa cooldown)", s1: [3.5, 3.3, 3.1, 2.9, 2.7, 2.5], s2: [0, 0, 0, 0, 0, 0], ult: [35, 30, 25], note: "Steel Cable tidak memiliki cooldown tetap namun mengonsumsi Energy." },
       "granger": { passive: "Berbasis Demonic Energy", s1: [0, 0, 0, 0, 0, 0], s2: [0, 0, 0, 0, 0, 0], ult: [0, 0, 0], note: "Menggunakan Demonic Energy yang pulih per detik dan saat eliminasi." },
@@ -965,6 +954,8 @@
       "hayabusa": { passive: "Stack Shadow Mark", s1: [7.0, 6.6, 6.2, 5.8, 5.4, 5.0], s2: [19.0, 18.2, 17.4, 16.6, 15.8, 15.0], ult: [40, 36, 32], note: "Setiap hit Phantom Shuriken mengurangi CD Quad Shadow 1 detik." },
       "chou": { passive: "Aktif tiap jarak tempuh", s1: [11.0, 10.6, 10.2, 9.8, 9.4, 9.0], s2: [5.0, 5.0, 5.0, 5.0, 5.0, 5.0], ult: [34, 30, 26], note: "Hentakan ketiga Jeet Kune Do me-reset cooldown Shunpo." }
     };
+
+    const VERIFIED_SKILL_CDS = {};
 
     // =========================================================================
     // 5. STATE & ROUTING
@@ -989,7 +980,9 @@
       metaRank: "Mythical Glory",
       cdHeroSlug: "tigreal",
       cdSkillKey: "ult",
+      cdHeroLevel: 1,
       cdSkillLevel: 1,
+      cdManualBase: "",
       cdReduction: 20,
       hasTalisman: false,
       matrixA: "hanabi",
@@ -1642,7 +1635,7 @@
               <div id="draft-modal-grid" class="mt-3 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 pr-1">
                 ${HEROES.map(h => `
                   <button type="button" data-assign-draft="${h.slug}" data-hero-name="${h.name.toLowerCase()}" class="draft-hero-option tap-target bg-obsidian hover:bg-crimson-600/25 border border-white/10 rounded-xl p-2 flex items-center gap-2 text-left">
-                    <img src="${h.portraitUrl}" alt="${h.name}" loading="lazy" decoding="async" class="w-9 h-9 rounded-lg object-cover object-top shrink-0" />
+                    ${renderAsset(h.image, h.name, "w-9 h-9")}
                     <div class="min-w-0">
                       <div class="font-bold text-xs text-white truncate">${h.name}</div>
                       <div class="text-[10px] text-gray-400 truncate">${h.lanes.join(", ")}</div>
@@ -1819,17 +1812,8 @@
             ${list.map(h => `
               <article class="card-glow bg-slatecard border border-white/10 rounded-2xl p-3.5 flex flex-col justify-between transition">
                 <div>
-                  <div class="relative aspect-square w-full rounded-xl overflow-hidden bg-obsidian border border-white/10 mb-3">
-                    <img
-                      src="${h.portraitUrl}"
-                      data-fallback="${h.fallbackPortrait}"
-                      alt="Foto Portrait ${h.name}"
-                      loading="lazy"
-                      decoding="async"
-                      onerror="if(this.dataset.fallback && this.src!==this.dataset.fallback){this.src=this.dataset.fallback;}"
-                      data-zoom-hero="${h.slug}"
-                      class="tap-target w-full h-full object-cover object-top hover:scale-105 transition duration-200"
-                    />
+                  <div class="relative h-40 w-full rounded-xl overflow-hidden bg-obsidian border border-white/10 mb-3">
+                    ${renderAsset(h.image, `Foto portrait ${h.name}`, "w-full h-full hero-gallery-image")}
                     <span class="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/75 text-[10px] font-bold text-gray-200 border border-white/10">#${h.id}</span>
                     <span class="absolute top-2 right-2 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-crimson-600 text-white shadow">Tier ${h.tier}</span>
                     <button type="button" data-zoom-hero="${h.slug}" aria-label="Perbesar foto ${h.name}" class="tap-target absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-black/80 hover:bg-amber-500 hover:text-black text-[10px] font-bold text-amber-300 border border-amber-400/30 transition">
@@ -2053,10 +2037,12 @@
                 <div class="flex items-start justify-between gap-2">
                   <div>
                     <div class="flex items-center gap-2">
+                      ${renderAsset(ITEM_IMAGES[it.name.toLowerCase()], it.name)}
                       <span class="font-black text-base text-white">${it.name}</span>
                       <span class="px-2 py-0.5 rounded bg-white/10 text-amber-300 text-[10px] font-bold">${it.category}</span>
                     </div>
                     <div class="text-amber-400 font-bold mt-0.5">Harga: ${it.price} Gold</div>
+                    <div class="text-gray-400">Ikon: ${ITEM_IMAGES[it.name.toLowerCase()] ? 'sesuai nama sumber; patch belum diverifikasi' : 'BELUM TERVERIFIKASI'}</div>
                   </div>
                   <button type="button" data-toggle-compare="${it.name}" class="tap-target px-2.5 py-1.5 rounded-lg font-bold ${isComp ? 'bg-amber-500 text-black' : 'bg-white/10 text-white'}">
                     ${isComp ? "✓ Dibandingkan" : "+ Bandingkan"}
@@ -2104,14 +2090,14 @@
             <div class="bg-slatecard border border-white/10 rounded-2xl p-4 sm:p-5 text-xs space-y-3">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-white/10">
                 <div>
-                  <h2 class="text-base sm:text-lg font-black text-amber-400">${em.name}</h2>
+                  <div class="flex items-center gap-3">${renderAsset(null, em.name)}<h2 class="text-base sm:text-lg font-black text-amber-400">${em.name}</h2></div>
                   <div class="text-emerald-300 font-semibold mt-0.5">Bonus Atribut Dasar: ${em.stats}</div>
                 </div>
               </div>
 
               <div class="bg-obsidian/85 p-3.5 rounded-xl border border-white/5 space-y-1.5">
                 <div class="font-bold text-white">Daftar Talent &amp; Efek:</div>
-                ${em.talents.map(t => `<div class="text-gray-300">• ${t}</div>`).join("")}
+                ${em.talents.map(t => `<div class="flex items-center gap-2 text-gray-300">${renderAsset(null, "talent", "w-12 h-12")}<span>${t} <span class="text-amber-300">(DATA BELUM TERVERIFIKASI)</span></span></div>`).join("")}
                 <div class="pt-1 text-amber-200"><strong>Cara Kerja:</strong> ${em.howItWorks}</div>
               </div>
 
@@ -2227,10 +2213,8 @@
       const effectiveCdr = Math.min(Number(state.cdReduction) || 0, maxCap);
 
       let baseCd = null;
-      if (cdRecord && cdRecord[state.cdSkillKey]) {
-        const arr = cdRecord[state.cdSkillKey];
-        const idx = Math.min(state.cdSkillLevel - 1, arr.length - 1);
-        baseCd = arr[idx];
+      if (state.cdManualBase !== "" && Number.isFinite(Number(state.cdManualBase)) && Number(state.cdManualBase) >= 0) {
+        baseCd = Number(state.cdManualBase);
       }
       const finalCd = baseCd !== null ? Math.round(baseCd * (1 - effectiveCdr / 100) * 100) / 100 : null;
 
@@ -2238,7 +2222,7 @@
         <section class="bg-slatecard border border-white/10 rounded-2xl p-4 sm:p-6 mb-6">
           <h1 class="text-2xl sm:text-3xl font-black text-white">Database Cooldown Skill &amp; <span class="gold-gradient">12 Battle Spell</span></h1>
           <p class="text-xs sm:text-sm text-gray-300 mt-1">
-            Kalkulator pengurangan cooldown sesuai batas CDR game (40% standar, 45% dengan Enchanted Talisman) serta panduan 12 Battle Spell aktif.
+            Simulasi dari cooldown dasar yang Anda masukkan sendiri. Angka skill, rank, batas CDR, efek item, talent, dan spell belum diverifikasi untuk patch ini.
           </p>
         </section>
 
@@ -2259,6 +2243,12 @@
               </select>
             </div>
             <div>
+              <label for="cd-hero-level" class="block text-gray-400 mb-1">Level Hero</label>
+              <select id="cd-hero-level" class="w-full px-3 py-2 rounded-xl bg-obsidian border border-white/15 text-white">
+                ${Array.from({length: 15}, (_, index) => index + 1).map(level => `<option value="${level}" ${state.cdHeroLevel === level ? 'selected' : ''}>Level ${level}</option>`).join("")}
+              </select>
+            </div>
+            <div>
               <label class="block text-gray-400 mb-1">Pilih Skill</label>
               <select id="cd-skill-select" class="w-full px-3 py-2 rounded-xl bg-obsidian border border-white/15 text-white">
                 <option value="s1" ${state.cdSkillKey === 's1' ? 'selected' : ''}>Skill 1</option>
@@ -2267,19 +2257,23 @@
               </select>
             </div>
             <div>
-              <label class="block text-gray-400 mb-1">Level Skill</label>
-              <select id="cd-level-select" class="w-full px-3 py-2 rounded-xl bg-obsidian border border-white/15 text-white">
-                ${[1, 2, 3, 4, 5, 6].map(lv => `<option value="${lv}" ${Number(state.cdSkillLevel) === lv ? 'selected' : ''}>Level ${lv}</option>`).join("")}
+              <label for="cd-level-select" class="block text-gray-400 mb-1">Rank Skill</label>
+              <select id="cd-level-select" disabled class="w-full px-3 py-2 rounded-xl bg-obsidian border border-white/15 text-gray-400">
+                <option>DATA BELUM TERVERIFIKASI</option>
               </select>
             </div>
             <div>
-              <label class="block text-gray-400 mb-1">Total CDR Item/Emblem (%)</label>
+              <label for="cd-manual-base" class="block text-gray-400 mb-1">Cooldown dasar manual (detik)</label>
+              <input id="cd-manual-base" type="number" min="0" step="0.1" value="${state.cdManualBase}" placeholder="Masukkan dari game" class="w-full px-3 py-2 rounded-xl bg-obsidian border border-white/15 text-white" />
+            </div>
+            <div>
+              <label for="cd-cdr-input" class="block text-gray-400 mb-1">Total CDR manual (%)</label>
               <input id="cd-cdr-input" type="number" min="0" max="60" value="${state.cdReduction}" class="w-full px-3 py-2 rounded-xl bg-obsidian border border-white/15 text-white" />
             </div>
             <div class="flex items-end">
               <label class="tap-target flex items-center gap-2 bg-obsidian border border-white/15 rounded-xl px-3 py-2 w-full">
                 <input id="cd-talisman-check" type="checkbox" ${state.hasTalisman ? 'checked' : ''} class="accent-amber-400" />
-                <span class="text-gray-200">Enchanted Talisman (Cap 45%)</span>
+                <span class="text-gray-200">Simulasi batas 45% (belum diverifikasi)</span>
               </label>
             </div>
           </div>
@@ -2288,7 +2282,7 @@
             ${baseCd !== null ? `
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
                 <div>
-                  <div class="text-gray-400">Cooldown Dasar (${calcHero.name})</div>
+                  <div class="text-gray-400">Cooldown Dasar (input manual)</div>
                   <div class="text-lg font-black text-white mt-0.5">${baseCd} detik</div>
                 </div>
                 <div>
@@ -2300,10 +2294,10 @@
                   <div class="text-lg font-black text-emerald-400 mt-0.5">${finalCd} detik</div>
                 </div>
               </div>
-              <p class="text-gray-300 mt-3 pt-2 border-t border-white/10"><strong>Mekanisme Reset / Kondisi Khusus:</strong> ${cdRecord.note}</p>
+              <p class="text-gray-300 mt-3 pt-2 border-t border-white/10">Simulasi manual: ${baseCd} × (1 − ${effectiveCdr}/100) = ${finalCd} detik. Batas ${maxCap}% adalah asumsi, bukan data patch terverifikasi. Reset, efek khusus, dan bonus item tidak dihitung; masukkan total CDR sendiri.</p>
             ` : `
               <div class="text-gray-300">
-                Data cooldown per level untuk <strong>${calcHero.name}</strong> belum tersedia dalam tabel terverifikasi (hero bertanda <strong>★</strong> memiliki data cooldown level terverifikasi penuh).
+                <strong>DATA BELUM TERVERIFIKASI.</strong> Rank dan cooldown ${calcHero.name} pada level hero ${state.cdHeroLevel} belum memiliki sumber patch yang dapat diverifikasi. Masukkan cooldown dasar secara manual untuk simulasi.
               </div>
             `}
           </div>
@@ -2315,7 +2309,7 @@
             ${BATTLE_SPELLS.map(sp => `
               <div class="bg-slatecard border border-white/10 rounded-2xl p-4 space-y-2">
                 <div class="flex items-center justify-between">
-                  <span class="font-black text-base text-amber-400">${sp.name}</span>
+                  <span class="flex items-center gap-2">${renderAsset(null, sp.name)}<span class="font-black text-base text-amber-400">${sp.name}</span></span>
                   <span class="px-2.5 py-0.5 rounded-full bg-crimson-600/20 text-crimson-300 border border-crimson-500/30 font-bold">CD: ${sp.cd}s</span>
                 </div>
                 <div class="text-[11px] text-emerald-300 font-semibold">Durasi Efek: ${sp.duration}</div>
@@ -2542,7 +2536,9 @@
       } else if (e.target.id === "item-price-range") {
         state.itemPriceMax = Number(e.target.value); render();
       } else if (e.target.id === "cd-cdr-input") {
-        state.cdReduction = Number(e.target.value); render();
+        state.cdReduction = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+      } else if (e.target.id === "cd-manual-base") {
+        state.cdManualBase = e.target.value;
       } else if (e.target.id === "draft-modal-search") {
         const term = e.target.value.trim().toLowerCase();
         document.querySelectorAll(".draft-hero-option").forEach(btn => {
@@ -2559,6 +2555,8 @@
       else if (e.target.id === "meta-rank-select") { state.metaRank = e.target.value; render(); }
       else if (e.target.id === "meta-lane-select") { state.metaLane = e.target.value; render(); }
       else if (e.target.id === "cd-hero-select") { state.cdHeroSlug = e.target.value; render(); }
+      else if (e.target.id === "cd-hero-level") { state.cdHeroLevel = Number(e.target.value); render(); }
+      else if (e.target.id === "cd-cdr-input" || e.target.id === "cd-manual-base") { render(); }
       else if (e.target.id === "cd-skill-select") { state.cdSkillKey = e.target.value; render(); }
       else if (e.target.id === "cd-level-select") { state.cdSkillLevel = Number(e.target.value); render(); }
       else if (e.target.id === "cd-talisman-check") { state.hasTalisman = e.target.checked; render(); }
